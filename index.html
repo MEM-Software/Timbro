@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Timbrò">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap');
 
@@ -114,8 +114,9 @@
   .allowance-row .box{
     display:flex;align-items:center;
     background:var(--surface-alt);border:1px solid var(--border);
-    border-radius:9px;overflow:hidden;width:110px;
+    border-radius:9px;overflow:hidden;
   }
+  .allowance-row > div{width:170px;flex-shrink:0;}
   .allowance-row .box:focus-within{border-color:var(--accent);}
   .allowance-row .box input{
     width:100%;background:transparent;border:none;color:var(--text);
@@ -285,6 +286,23 @@
   .field input:focus{outline:none;}
   .field .box:focus-within{border-color:var(--accent);}
   .field .unit{padding-right:10px;color:var(--text-dim);font-size:12px;}
+  .duration-control input{min-width:0;}
+  .duration-control input{font-size:16px;}
+  .duration-control input[aria-invalid=true]{box-shadow:inset 0 -2px #e2665a;}
+  .duration-hint{font-size:12px;color:var(--text-dim);margin:0 0 14px;}
+  .app-sync-status{font-size:12px;color:var(--text-dim);margin:0 0 8px;}
+  .app-sync-status:empty{display:none;}
+  .app-sync-status.err{color:#e2665a;}
+  @media(max-width:370px){
+    .day{padding:12px;}
+    .day-grid{gap:6px;}
+    .field input{padding-left:6px;}
+    .field .unit{padding-right:4px;}
+    .allowance-row{align-items:flex-start;flex-direction:column;gap:6px;}
+    .mini-summary{gap:3px;padding:8px 4px;}
+    .mini-item{padding:0 2px;}
+    .mini-val{font-size:12px;}
+  }
   .field.readonly .box{opacity:.55;}
   .field.permesso .box{background:var(--permesso-soft);}
   .field.straordinario .box{background:var(--positive-soft);}
@@ -336,6 +354,7 @@
   }
   .modal-bg.open{display:flex;}
   .modal{
+    position:relative;
     background:var(--surface);
     border:1px solid var(--border);
     border-radius:18px 18px 0 0;
@@ -346,7 +365,7 @@
   .modal h3{font-family:'Fraunces',serif;margin:0 0 4px;font-size:19px;}
   .modal .sub{color:var(--text-dim);font-size:12.5px;margin:0 0 18px;}
   .modal label{display:block;font-size:11.5px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px;margin:14px 0 6px;}
-  .modal input[type=text],.modal input[type=password]{
+  .modal input[type=text],.modal input[type=password],.modal input[type=date],.modal select{
     width:100%;background:var(--surface-alt);border:1px solid var(--border);
     border-radius:9px;padding:10px 12px;color:var(--text);font-size:14px;
     font-family:'IBM Plex Mono',monospace;
@@ -366,6 +385,23 @@
   .sync-status{font-size:12px;color:var(--text-dim);margin-top:14px;text-align:center;min-height:16px;}
   .sync-status.err{color:#e2665a;}
   .sync-status.ok{color:var(--positive);}
+  .period-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+  .period-grid > div{min-width:0;}
+  .modal input[type=date]{min-width:0;max-width:100%;font-size:13px;padding:10px 6px;}
+  .period-preview{margin-top:16px;padding:12px;border-radius:10px;background:var(--surface-alt);font-size:13px;line-height:1.6;}
+  .period-preview p{margin:4px 0;color:var(--text-dim);}
+  .period-days{margin-top:10px;font-size:13px;}
+  .period-days label{display:flex;align-items:center;gap:8px;text-transform:none;font-size:13px;margin:8px 0;color:var(--text);}
+  .period-days input{accent-color:var(--accent);}
+  .period-days .holiday-day{color:var(--accent);}
+  .calendar-options{margin:12px 0;font-size:13px;}
+  .calendar-options summary{cursor:pointer;color:var(--text-dim);}
+  .calendar-status{font-size:12px;color:var(--text-dim);line-height:1.5;margin:10px 0 0;}
+  .calendar-status.err{color:#e2665a;}
+  .period-undo{margin-bottom:14px;font-size:13px;}
+  .period-undo .btn{width:100%;margin-top:6px;}
+  .conflict-list{font-size:12px;max-height:180px;overflow:auto;line-height:1.6;}
+  .conflict-list p{border-bottom:1px solid var(--border);padding-bottom:8px;white-space:pre-wrap;overflow-wrap:anywhere;}
 </style>
 </head>
 <body>
@@ -385,6 +421,7 @@
       <button id="tabMonth">Mese</button>
       <button id="tabPermessi">Permessi</button>
     </div>
+    <p id="appSyncStatus" class="app-sync-status" role="status" aria-live="polite"></p>
   </div>
 
   <div id="viewWeek">
@@ -398,7 +435,7 @@
         <button id="nextWeek">›</button>
       </div>
       <div class="mini-summary" id="miniSummary">
-        <span class="mini-item"><span class="mini-lbl">Lavorate</span><span class="mini-val neutral" id="miniLavorate">0h</span></span>
+        <span class="mini-item"><span class="mini-lbl">Ordinarie</span><span class="mini-val neutral" id="miniLavorate">0h</span></span>
         <span class="mini-sep"></span>
         <span class="mini-item"><span class="mini-lbl">Permesso</span><span class="mini-val permesso" id="miniPermesso">0h</span></span>
         <span class="mini-sep"></span>
@@ -420,6 +457,12 @@
       </div>
     </div>
 
+    <p class="duration-hint" id="durationHint">Un giorno: puoi scrivere 1h30 oppure 30min. Per più giorni, usa «Segna un periodo».</p>
+    <button class="export-btn" id="btnPeriod" style="margin:0 0 14px;">Segna un periodo</button>
+    <div class="period-undo" id="periodUndo" hidden>
+      <span id="periodUndoMessage" role="status"></span>
+      <button class="btn" id="btnUndoPeriod">Annulla inserimento del periodo</button>
+    </div>
     <div id="days"></div>
 
     <div class="summary">
@@ -433,7 +476,7 @@
         <span class="val positive" id="sumStraordinario">0h</span>
       </div>
       <div class="summary-row total">
-        <span class="lbl">Ore lavorate effettive</span>
+        <span class="lbl">Ore ordinarie lavorate</span>
         <span class="val neutral" id="sumLavorate">39h</span>
       </div>
       <div class="saldo-badge" id="saldoBadge">Saldo settimana: 0h</div>
@@ -455,7 +498,7 @@
     <div class="month-card">
       <div class="lbl" id="monthCardLabel">Agosto 2026</div>
       <div class="summary-row">
-        <span class="lbl">Ore lavorate</span>
+        <span class="lbl">Ore ordinarie lavorate</span>
         <span class="val neutral" id="mSumLavorate">0h</span>
       </div>
       <div class="summary-row">
@@ -485,12 +528,12 @@
 
     <div class="month-card">
       <div class="allowance-row">
-        <label>Monte ore annuale</label>
-        <div class="box"><input type="number" step="0.5" min="0" id="allowanceInput"><span class="unit">h</span></div>
+        <label for="allowanceInput">Monte ore annuale</label>
+        <div id="allowanceControl"></div>
       </div>
       <div class="allowance-row">
-        <label>Riportate dall'anno prec.</label>
-        <div class="box"><input type="number" step="0.5" min="0" id="carryOverInput"><span class="unit">h</span></div>
+        <label for="carryOverInput">Riportate dall'anno prec.</label>
+        <div id="carryOverControl"></div>
       </div>
       <div class="summary-row">
         <span class="lbl">Totale disponibile</span>
@@ -512,15 +555,74 @@
 
 </div>
 
+<datalist id="durationOptions">
+  <option value="0 h"></option><option value="30 min"></option><option value="1 h"></option>
+  <option value="1 h 30 min"></option><option value="2 h"></option><option value="2 h 30 min"></option>
+  <option value="3 h"></option><option value="3 h 30 min"></option><option value="4 h"></option>
+  <option value="4 h 30 min"></option><option value="5 h"></option><option value="5 h 30 min"></option>
+  <option value="6 h"></option><option value="6 h 30 min"></option><option value="7 h"></option>
+  <option value="7 h 30 min"></option><option value="8 h"></option>
+</datalist>
+
 <!-- Settings modal -->
+<div class="modal-bg" id="periodModal" role="dialog" aria-modal="true" aria-labelledby="periodTitle">
+  <div class="modal">
+    <button class="btn close-x" id="closePeriod" aria-label="Chiudi inserimento periodo">✕</button>
+    <h3 id="periodTitle">Segna un periodo</h3>
+    <p class="sub">Una sola operazione per più giorni. Puoi correggere le singole giornate in seguito.</p>
+    <div class="period-grid">
+      <div><label for="periodStart">Dal</label><input type="date" id="periodStart"></div>
+      <div><label for="periodEnd">Al</label><input type="date" id="periodEnd"></div>
+    </div>
+    <label for="periodField">Cosa vuoi segnare</label>
+    <select id="periodField"><option value="permesso">Permesso / ferie</option><option value="straordinario">Straordinario</option></select>
+    <label for="periodDuration">Durata per ogni giorno</label>
+    <select id="periodDuration">
+      <option value="8">Giornata intera · 8 ore</option>
+      <option value="4">Mezza giornata · 4 ore</option>
+      <option value="0.5">30 minuti</option>
+      <option value="1">1 ora</option>
+      <option value="1.5">1 ora e mezza</option>
+      <option value="2">2 ore</option>
+      <option value="2.5">2 ore e mezza</option>
+      <option value="3">3 ore</option>
+      <option value="3.5">3 ore e mezza</option>
+      <option value="4.5">4 ore e mezza</option>
+      <option value="5">5 ore</option>
+      <option value="5.5">5 ore e mezza</option>
+      <option value="6">6 ore</option>
+      <option value="6.5">6 ore e mezza</option>
+      <option value="7">7 ore</option>
+      <option value="7.5">7 ore e mezza</option>
+      <option value="0">Azzera la voce selezionata</option>
+    </select>
+    <details class="calendar-options" id="calendarOptions">
+      <summary>Calendario e festa patronale</summary>
+      <p class="calendar-status">Le festività nazionali italiane sono riconosciute anche offline. Imposta qui giorno e mese del patrono, se non lavori in quella data.</p>
+      <div class="period-grid">
+        <div><label for="patronDay">Giorno</label><select id="patronDay"><option value="">Scegli giorno</option></select></div>
+        <div><label for="patronMonth">Mese</label><select id="patronMonth"><option value="">Scegli mese</option></select></div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" id="btnSavePatron">Salva patrono</button>
+        <button class="btn" id="btnClearPatron">Rimuovi patrono</button>
+      </div>
+      <p id="patronStatus" class="calendar-status" role="status"></p>
+    </details>
+    <div class="period-preview" id="periodPreview" role="status"></div>
+    <details class="period-days"><summary>Controlla i giorni ed escludi le eccezioni</summary><div id="periodDays"></div></details>
+    <div class="modal-actions"><button class="btn primary" id="btnApplyPeriod">Applica al periodo</button></div>
+  </div>
+</div>
+
 <div class="modal-bg" id="modalBg">
   <div class="modal">
     <button class="btn close-x" id="closeModal">✕</button>
     <h3>Sincronizzazione GitHub</h3>
-    <p class="sub">Stesso meccanismo delle altre app: Contents API + Personal Access Token.</p>
+    <p class="sub">Sincronizza ore e saldi tra i tuoi dispositivi.</p>
 
     <label>Repository (owner/repo)</label>
-    <input type="text" id="cfgRepo" placeholder="AlleRock/timbro">
+    <input type="text" id="cfgRepo" placeholder="MEM-Software/Timbro">
 
     <label>Percorso file dati</label>
     <input type="text" id="cfgPath" placeholder="data/ore.json">
@@ -536,6 +638,15 @@
       <button class="btn primary" id="btnPush">⬆ Sincronizza ora</button>
     </div>
     <div class="sync-status" id="syncStatus"></div>
+    <div id="syncConflict" hidden>
+      <p class="sub" style="margin-top:14px;">Scegli quali valori mantenere nei dati in conflitto. Le modifiche alle altre giornate e agli altri saldi vengono conservate. Prima della scelta verrà scaricato un backup dei dati di questo dispositivo.</p>
+      <div id="conflictList" class="conflict-list"></div>
+      <div class="modal-actions">
+        <button class="btn" id="btnKeepLocal">Mantieni questo dispositivo</button>
+        <button class="btn" id="btnKeepRemote">Mantieni GitHub</button>
+      </div>
+    </div>
+    <button class="btn" id="btnBackup" style="width:100%;margin-top:12px;">Scarica backup dati</button>
   </div>
 </div>
 
@@ -545,6 +656,8 @@
 
   const STORAGE_KEY = "timbro-data-v1";
   const CONTRACT_HOURS_PER_DAY = 8;
+  const DEFAULT_PATRON_DATE = "06-24"; // San Giovanni Battista, patrono di Genova.
+  const defaultCalendar = ()=>({patronDate:DEFAULT_PATRON_DATE});
   const DOW_NAMES = ["Lun","Mar","Mer","Gio","Ven"];
   const DOW_NAMES_LONG = ["Lunedì","Martedì","Mercoledì","Giovedì","Venerdì"];
 
@@ -575,20 +688,126 @@
   }
   const MONTHS_IT = ["Gen","Feb","Mar","Apr","Mag","Giu","Lug","Ago","Set","Ott","Nov","Dic"];
 
+  // Calendario nazionale italiano, senza servizi esterni.
+  // Riferimento: https://github.com/commenthol/date-holidays/blob/master/data/countries/IT.yaml
+  // San Francesco (4 ottobre) è festivo nazionale dal 2026.
+  const holidayYears = new Map();
+  function easterSunday(year){
+    const a=year%19, b=Math.floor(year/100), c=year%100;
+    const d=Math.floor(b/4), e=b%4, f=Math.floor((b+8)/25), g=Math.floor((b-f+1)/3);
+    const h=(19*a+b-d-g+15)%30, i=Math.floor(c/4), k=c%4;
+    const l=(32+2*e+2*i-h-k)%7, m=Math.floor((a+11*h+22*l)/451);
+    const n=h+l-7*m+114;
+    return new Date(year, Math.floor(n/31)-1, n%31+1);
+  }
+  function nationalHolidays(year){
+    if(holidayYears.has(year)) return holidayYears.get(year);
+    const days = new Map();
+    const add = (key, name)=>days.set(key, [...(days.get(key) || []), name]);
+    for(const [date, name] of [
+      ["01-01","Capodanno"], ["01-06","Epifania"], ["04-25","Festa della Liberazione"],
+      ["05-01","Festa del Lavoro"], ["06-02","Festa della Repubblica"], ["08-15","Ferragosto"],
+      ["11-01","Ognissanti"], ["12-08","Immacolata Concezione"], ["12-25","Natale"], ["12-26","Santo Stefano"]
+    ]) add(`${year}-${date}`, name);
+    const easter = easterSunday(year);
+    add(isoDate(easter), "Pasqua");
+    add(isoDate(addDays(easter, 1)), "Pasquetta");
+    if(year >= 2026) add(`${year}-10-04`, "San Francesco d'Assisi");
+    if(year === 2011) add("2011-03-17", "150° anniversario dell'Unità d'Italia");
+    holidayYears.set(year, days);
+    return days;
+  }
+  function validPatronDate(value){
+    if(typeof value !== "string" || !/^\d{2}-\d{2}$/.test(value)) return false;
+    const [month, day] = value.split("-").map(Number), date = new Date(2000, month-1, day);
+    return date.getMonth() === month-1 && date.getDate() === day;
+  }
+  function holidayName(date){
+    const key = isoDate(date), names = [...(nationalHolidays(date.getFullYear()).get(key) || [])];
+    if(store.calendar.patronDate && key.slice(5) === store.calendar.patronDate){
+      names.push(store.calendar.patronDate === DEFAULT_PATRON_DATE ? "San Giovanni Battista · patrono di Genova" : "Festa patronale");
+    }
+    return names.join(" · ");
+  }
+
+  // Le durate restano in ore nel JSON esistente; interfaccia e somme usano minuti interi.
+  function toMinutes(hours){ return Math.round(Number(hours || 0) * 60); }
+  function formatDuration(hours){
+    const total = toMinutes(hours);
+    const sign = total < 0 ? "-" : "";
+    const abs = Math.abs(total), h = Math.floor(abs / 60), m = abs % 60;
+    return sign + (m ? (h ? `${h} h ${m} min` : `${m} min`) : `${h} h`);
+  }
+  function durationControl(id, value, label, attributes = ""){
+    return `<div class="box duration-control" ${attributes}>
+      <input id="${id}" type="text" autocomplete="off" spellcheck="false" ${attributes.includes("data-day=") ? 'list="durationOptions"' : ''}
+        aria-label="${label}: durata" aria-describedby="durationHint" value="${formatDuration(value)}">
+    </div>`;
+  }
+  function readDuration(control, commit){
+    const input = control.querySelector("input"), text = input.value.toLowerCase().replace(/\s+/g, "");
+    if(!text && !commit) return null;
+    let minutes;
+    if(/^\d+:\d{2}$/.test(text)){
+      const [h,m] = text.split(":").map(Number);
+      if(m < 60) minutes = h * 60 + m;
+    } else if(/^\d+(?:[.,]\d+)?$/.test(text)){
+      minutes = Number(text.replace(",", ".")) * 60;
+    } else if(!text){
+      minutes = 0;
+    } else {
+      const parts = text.match(/^(?:(\d+)(?:h|ora|ore))?(?:(\d+)(?:m|min|minuto|minuti)?)?$/);
+      if(parts && (parts[1] !== undefined || parts[2] !== undefined)){
+        const m = Number(parts[2] || 0);
+        if(parts[1] === undefined || m < 60) minutes = Number(parts[1] || 0) * 60 + m;
+      }
+    }
+    const max = control.dataset.field === "permesso" ? 8 * 60
+      : control.dataset.field === "straordinario" ? 24 * 60 : Number.MAX_SAFE_INTEGER;
+    const valid = Number.isSafeInteger(minutes) && minutes >= 0 && minutes <= max;
+    input.setCustomValidity(valid ? "" : control.dataset.field === "permesso"
+      ? "Inserisci una durata tra 0 e 8 ore (ad esempio 1h30 oppure 1,5)."
+      : "Inserisci una durata valida (ad esempio 1h30, 30min oppure 1,5).");
+    input.setAttribute("aria-invalid", String(!valid));
+    if(!valid){ if(commit) input.reportValidity(); return null; }
+    return minutes / 60;
+  }
+  function updateDurationControl(control, value){
+    control.querySelector("input").value = formatDuration(value);
+  }
+
   // ---------- storage ----------
   function loadStore(){
     try{
       const raw = localStorage.getItem(STORAGE_KEY);
-      if(raw) return JSON.parse(raw);
+      if(raw){
+        const parsed = JSON.parse(raw);
+        if(!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Archivio locale non valido");
+        parsed.weeks = parsed.weeks || {};
+        parsed.settings = parsed.settings || {};
+        return parsed;
+      }
     }catch(e){ console.error("load error", e); }
     return { weeks:{}, settings:{}, updatedAt: null };
   }
-  function saveStore(store){
+  let storageError = false;
+  function saveStore(store, dirty = false){
+    if(dirty) store.syncPending = true;
     store.updatedAt = new Date().toISOString();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    try{
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+      storageError = false;
+      return true;
+    }catch(err){
+      storageError = true;
+      setSyncStatus("Salvataggio sul dispositivo non riuscito.", "err");
+      return false;
+    }
   }
 
   let store = loadStore();
+  if(!store.calendar || typeof store.calendar !== "object" || Array.isArray(store.calendar)) store.calendar = defaultCalendar();
+  if(store.syncBase && !store.syncBase.calendar) store.syncBase.calendar = defaultCalendar();
   if(!store.turnoSchedule) store.turnoSchedule = []; // [{from:"2026-08-24", entrata:"07:00"}, ...] ordinato per from crescente
   let currentMonday = mondayOf(new Date());
 
@@ -611,7 +830,7 @@
     // se la settimana richiesta è precedente al primo ancoraggio noto,
     // estrapola comunque l'alternanza a ritroso da quello disponibile
     if(!anchor) anchor = store.turnoSchedule[0];
-    const diffWeeks = Math.round((monday - mondayOf(new Date(anchor.from))) / (7*86400000));
+    const diffWeeks = Math.round((monday - mondayOf(new Date(anchor.from + "T00:00:00"))) / (7*86400000));
     const parity = ((diffWeeks % 2) + 2) % 2;
     return parity === 0 ? anchor.entrata : otherEntrata(anchor.entrata);
   }
@@ -625,7 +844,7 @@
     if(idx>=0) store.turnoSchedule[idx].entrata = entrata;
     else store.turnoSchedule.push({ from: wKey, entrata });
     store.turnoSchedule.sort((a,b)=> a.from<b.from?-1:(a.from>b.from?1:0));
-    saveStore(store);
+    saveStore(store, true);
     scheduleSync();
     render();
   }
@@ -654,16 +873,7 @@
     if(!store.weeks[key]){
       store.weeks[key] = {};
     }
-    const week = store.weeks[key];
-    for(let i=0;i<5;i++){
-      const d = addDays(monday, i);
-      const dKey = isoDate(d);
-      if(!week[dKey]){
-        // default: Friday (index 4) gets 1h automatic permesso
-        week[dKey] = { permesso: i===4 ? 1 : 0, straordinario: 0 };
-      }
-    }
-    return week;
+    return store.weeks[key];
   }
 
   // ---------- rendering ----------
@@ -672,7 +882,6 @@
   const weekRangeEl = document.getElementById("weekRange");
 
   function render(){
-    const week = ensureWeek(currentMonday);
     const friday = addDays(currentMonday,4);
     weekNumEl.textContent = `SETTIMANA ${isoWeekNumber(currentMonday)}`;
     weekRangeEl.textContent = `${currentMonday.getDate()} – ${friday.getDate()} ${MONTHS_IT[friday.getMonth()]} ${friday.getFullYear()}`;
@@ -684,23 +893,18 @@
     const turnoChipClass = turnoEntrata === "09:00" ? "t9" : (turnoEntrata === "07:00" ? "t7" : "tunset");
     renderTurnoBar(turnoEntrata);
 
-    let sumPermesso=0, sumStraordinario=0, sumLavorate=0;
-
     for(let i=0;i<5;i++){
       const d = addDays(currentMonday, i);
       const dKey = isoDate(d);
-      const entry = week[dKey];
+      const entry = getEntryForDate(d);
       const standard = CONTRACT_HOURS_PER_DAY;
       const oreLavorate = Math.max(0, standard - (entry.permesso||0));
 
-      sumPermesso += (entry.permesso||0);
-      sumStraordinario += (entry.straordinario||0);
-      sumLavorate += oreLavorate;
-
-      const isAltered = i===4 ? (entry.permesso !== 1 || entry.straordinario !== 0) : (entry.permesso !== 0 || entry.straordinario !== 0);
+      const isAltered = entry.permesso !== dayDefaultEntry(d).permesso || entry.straordinario !== 0;
 
       const row = document.createElement("div");
       row.className = "day" + (dKey===todayIso ? " is-today" : "");
+      row.dataset.day = dKey;
       row.innerHTML = `
         <div class="day-top">
           <div class="day-name">
@@ -714,57 +918,235 @@
         </div>
         <div class="day-grid">
           <div class="field permesso">
-            <label>Permesso</label>
-            <div class="box"><input type="number" step="0.5" min="0" data-day="${dKey}" data-field="permesso" value="${entry.permesso}"><span class="unit">h</span></div>
+            <label for="permesso-${dKey}">Permesso</label>
+            ${durationControl(`permesso-${dKey}`, entry.permesso, `Permesso ${DOW_NAMES_LONG[i]}`, `data-day="${dKey}" data-field="permesso"`)}
           </div>
           <div class="field straordinario">
-            <label>Straordinario</label>
-            <div class="box"><input type="number" step="0.5" min="0" data-day="${dKey}" data-field="straordinario" value="${entry.straordinario}"><span class="unit">h</span></div>
+            <label for="straordinario-${dKey}">Straordinario</label>
+            ${durationControl(`straordinario-${dKey}`, entry.straordinario, `Straordinario ${DOW_NAMES_LONG[i]}`, `data-day="${dKey}" data-field="straordinario"`)}
           </div>
         </div>
         <div class="day-result">
-          <span>Ore lavorate</span>
-          <b>${oreLavorate}h</b>
+          <span>Ore ordinarie</span>
+          <b>${formatDuration(oreLavorate)}</b>
         </div>
       `;
       daysEl.appendChild(row);
     }
 
-    document.getElementById("sumPermesso").textContent = `${sumPermesso}h`;
-    document.getElementById("sumStraordinario").textContent = `${sumStraordinario}h`;
-    document.getElementById("sumLavorate").textContent = `${sumLavorate}h`;
+    updateWeekResults();
+  }
+
+  function updateWeekResults(){
+    let sumPermesso=0, sumStraordinario=0, sumLavorate=0;
+    daysEl.querySelectorAll(".day").forEach((row,i)=>{
+      const entry = getEntryForDate(addDays(currentMonday, i));
+      sumPermesso += toMinutes(entry.permesso);
+      sumStraordinario += toMinutes(entry.straordinario);
+      const lavorate = Math.max(0, CONTRACT_HOURS_PER_DAY*60 - toMinutes(entry.permesso));
+      sumLavorate += lavorate;
+      row.querySelector(".day-result b").textContent = formatDuration(lavorate / 60);
+      const altered = entry.permesso !== dayDefaultEntry(addDays(currentMonday, i)).permesso || entry.straordinario !== 0;
+      const stamp = row.querySelector(".stamp");
+      stamp.classList.toggle("altered", altered);
+      stamp.textContent = altered ? "modificato" : "standard";
+    });
+    sumPermesso /= 60; sumStraordinario /= 60; sumLavorate /= 60;
+
+    document.getElementById("sumPermesso").textContent = formatDuration(sumPermesso);
+    document.getElementById("sumStraordinario").textContent = formatDuration(sumStraordinario);
+    document.getElementById("sumLavorate").textContent = formatDuration(sumLavorate);
 
     const saldo = sumStraordinario; // permessi non generano debito, sono coperti
     const badge = document.getElementById("saldoBadge");
     if(saldo > 0){
-      badge.textContent = `Saldo settimana: +${saldo}h (straordinario da recuperare)`;
+      badge.textContent = `Saldo settimana: +${formatDuration(saldo)} (straordinario da recuperare)`;
     } else {
-      badge.textContent = `Saldo settimana: 0h`;
+      badge.textContent = `Saldo settimana: 0 h`;
     }
 
     // riga compatta fissa (stesso dato del riepilogo esteso in fondo)
-    document.getElementById("miniLavorate").textContent = `${sumLavorate}h`;
-    document.getElementById("miniPermesso").textContent = `${sumPermesso}h`;
-    document.getElementById("miniStraordinario").textContent = `${sumStraordinario}h`;
-    document.getElementById("miniSaldo").textContent = saldo > 0 ? `+${saldo}h` : `0h`;
-
-    // wire inputs
-    daysEl.querySelectorAll("input[data-field]").forEach(inp=>{
-      inp.addEventListener("input", onFieldChange);
-    });
+    document.getElementById("miniLavorate").textContent = formatDuration(sumLavorate);
+    document.getElementById("miniPermesso").textContent = formatDuration(sumPermesso);
+    document.getElementById("miniStraordinario").textContent = formatDuration(sumStraordinario);
+    document.getElementById("miniSaldo").textContent = saldo > 0 ? `+${formatDuration(saldo)}` : `0 h`;
   }
 
   function onFieldChange(e){
-    const dKey = e.target.dataset.day;
-    const field = e.target.dataset.field;
-    let val = parseFloat(e.target.value);
-    if(isNaN(val) || val < 0) val = 0;
+    const control = e.target.closest(".duration-control");
+    if(!control || (e.type === "input" && e.target.tagName === "SELECT")) return;
+    const val = readDuration(control, e.type === "change");
+    if(val === null) return;
+    const {day:dKey, field} = control.dataset;
+    const entry = getEntryForDate(new Date(dKey + "T00:00:00"));
+    if(e.type === "change") updateDurationControl(control, val);
+    if(entry[field] === val) return;
     const week = ensureWeek(currentMonday);
-    week[dKey][field] = val;
-    saveStore(store);
-    render();
+    week[dKey] = { ...entry, [field]:val };
+    saveStore(store, true);
+    updateWeekResults();
     scheduleSync();
   }
+  daysEl.addEventListener("input", onFieldChange);
+  daysEl.addEventListener("change", onFieldChange);
+
+  // ---------- inserimento per periodo ----------
+  const periodModal = document.getElementById("periodModal");
+  const periodStart = document.getElementById("periodStart");
+  const periodEnd = document.getElementById("periodEnd");
+  const periodField = document.getElementById("periodField");
+  const periodDuration = document.getElementById("periodDuration");
+  const periodDayOverrides = new Map();
+  let lastPeriodEdit = null;
+
+  function periodDaySelected(date){
+    return periodDayOverrides.get(isoDate(date)) ?? !holidayName(date);
+  }
+  const patronDay = document.getElementById("patronDay");
+  const patronMonth = document.getElementById("patronMonth");
+  for(let day=1;day<=31;day++) patronDay.add(new Option(String(day), String(day).padStart(2,"0")));
+  const calendarMonths = ["Gennaio","Febbraio","Marzo","Aprile","Maggio","Giugno","Luglio","Agosto","Settembre","Ottobre","Novembre","Dicembre"];
+  calendarMonths.forEach((name, i)=>patronMonth.add(new Option(name, String(i+1).padStart(2,"0"))));
+  function refreshPatronControls(){
+    const [month="", day=""] = (store.calendar.patronDate || "").split("-");
+    patronMonth.value = month; patronDay.value = day;
+    updatePatronStatus();
+  }
+  function updatePatronStatus(){
+    const date = patronMonth.value + "-" + patronDay.value;
+    const valid = validPatronDate(date), status = document.getElementById("patronStatus");
+    document.getElementById("btnSavePatron").disabled = !valid;
+    document.getElementById("btnClearPatron").disabled = !store.calendar.patronDate;
+    const incomplete = !patronDay.value && !patronMonth.value;
+    status.classList.toggle("err", !incomplete && !valid);
+    status.textContent = !incomplete && !valid ? "Scegli un giorno e un mese validi."
+      : valid && date !== store.calendar.patronDate ? "Premi Salva patrono per applicare questa data ogni anno."
+      : store.calendar.patronDate ? `Patrono: ${store.calendar.patronDate.slice(3)}/${store.calendar.patronDate.slice(0,2)} di ogni anno${store.calendar.patronDate === DEFAULT_PATRON_DATE ? " · San Giovanni Battista, Genova" : ""}.`
+      : "Patrono non impostato: vengono escluse le festività nazionali.";
+  }
+  function savePatronDate(date){
+    if(date && !validPatronDate(date)) return;
+    if((store.calendar.patronDate || "") === date) return;
+    store.calendar = {patronDate:date};
+    saveStore(store, true);
+    scheduleSync();
+    refreshPatronControls();
+    refreshViews();
+  }
+  patronDay.addEventListener("change", updatePatronStatus);
+  patronMonth.addEventListener("change", updatePatronStatus);
+  document.getElementById("btnSavePatron").addEventListener("click", ()=>savePatronDate(patronMonth.value + "-" + patronDay.value));
+  document.getElementById("btnClearPatron").addEventListener("click", ()=>savePatronDate(""));
+
+  function getPeriodDates(){
+    const start = new Date(periodStart.value + "T00:00:00");
+    const end = new Date(periodEnd.value + "T00:00:00");
+    if(!Number.isFinite(+start) || !Number.isFinite(+end) || start > end) throw new Error("Scegli una data finale uguale o successiva a quella iniziale.");
+    if((end - start) / 86400000 > 366) throw new Error("Seleziona un periodo di al massimo un anno.");
+    const dates = [];
+    for(let d = start; d <= end; d = addDays(d, 1)){
+      if(d.getDay() !== 0 && d.getDay() !== 6) dates.push(d);
+    }
+    return dates;
+  }
+  function renderPeriodPreview(rebuildDays = false){
+    const preview = document.getElementById("periodPreview"), button = document.getElementById("btnApplyPeriod");
+    try{
+      const dates = getPeriodDates();
+      if(rebuildDays){
+        document.getElementById("periodDays").innerHTML = dates.map(d=>{
+          const holiday = holidayName(d);
+          return `<label class="${holiday ? 'holiday-day' : ''}"><input type="checkbox" data-period-day="${isoDate(d)}" ${periodDaySelected(d) ? 'checked' : ''}><span>${d.toLocaleDateString("it-IT", {weekday:"long", day:"numeric", month:"long", year:"numeric"})}${holiday ? `<br>${holiday}` : ''}</span></label>`;
+        }).join("");
+      }
+      const selected = dates.filter(periodDaySelected);
+      const excludedHolidays = dates.filter(d=>holidayName(d) && !periodDaySelected(d)).length;
+      const hours = Number(periodDuration.value);
+      const changed = selected.filter(d=>getEntryForDate(d)[periodField.value] !== hours).length;
+      preview.innerHTML = `<b>${selected.length} ${selected.length === 1 ? 'giorno lavorativo' : 'giorni lavorativi'} · ${formatDuration(selected.length * hours)} totali</b>
+        <p>Dal ${new Date(periodStart.value + "T00:00:00").toLocaleDateString("it-IT")} al ${new Date(periodEnd.value + "T00:00:00").toLocaleDateString("it-IT")}</p>
+        <p>La durata sostituisce il valore della voce selezionata in ${changed} giorni. L'altra voce resta invariata.</p>
+        <p>Weekend esclusi. ${excludedHolidays} ${excludedHolidays === 1 ? 'festività esclusa' : 'festività escluse'}. Le festività vengono deselezionate automaticamente: puoi cambiare le spunte nell'elenco.</p>`;
+      button.disabled = selected.length === 0 || changed === 0;
+    }catch(err){
+      preview.textContent = err.message;
+      document.getElementById("periodDays").innerHTML = "";
+      button.disabled = true;
+    }
+  }
+  function closePeriod(){
+    periodModal.classList.remove("open");
+    document.getElementById("btnPeriod").focus();
+  }
+  document.getElementById("btnPeriod").addEventListener("click", ()=>{
+    periodStart.value = isoDate(currentMonday);
+    periodEnd.value = isoDate(addDays(currentMonday, 4));
+    periodDuration.value = "8";
+    periodDayOverrides.clear();
+    refreshPatronControls();
+    renderPeriodPreview(true);
+    periodModal.classList.add("open");
+    periodStart.focus();
+  });
+  document.getElementById("closePeriod").addEventListener("click", closePeriod);
+  periodModal.addEventListener("click", e=>{ if(e.target === periodModal) closePeriod(); });
+  periodModal.addEventListener("keydown", e=>{
+    if(e.key === "Escape") closePeriod();
+    if(e.key === "Tab"){
+      const controls = [...periodModal.querySelectorAll("button:not(:disabled), input, select, summary")];
+      const first = controls[0], last = controls[controls.length-1];
+      if(e.shiftKey && document.activeElement === first){ e.preventDefault(); last.focus(); }
+      else if(!e.shiftKey && document.activeElement === last){ e.preventDefault(); first.focus(); }
+    }
+  });
+  periodStart.addEventListener("input", ()=>renderPeriodPreview(true));
+  periodEnd.addEventListener("input", ()=>renderPeriodPreview(true));
+  periodField.addEventListener("change", ()=>renderPeriodPreview());
+  periodDuration.addEventListener("change", ()=>renderPeriodPreview());
+  document.getElementById("periodDays").addEventListener("change", e=>{
+    const key = e.target.dataset.periodDay;
+    if(!key) return;
+    periodDayOverrides.set(key, e.target.checked);
+    renderPeriodPreview();
+  });
+  document.getElementById("btnApplyPeriod").addEventListener("click", ()=>{
+    const dates = getPeriodDates().filter(periodDaySelected);
+    const field = periodField.value, value = Number(periodDuration.value), changes = [];
+    for(const d of dates){
+      const day = isoDate(d), monday = mondayOf(d), key = weekKey(monday);
+      const entry = getEntryForDate(d);
+      if(entry[field] === value) continue;
+      changes.push({day, key, field, value, previous:entry[field], existed:Boolean(store.weeks[key]?.[day])});
+      ensureWeek(monday)[day] = {...entry, [field]:value};
+    }
+    if(!changes.length) return;
+    lastPeriodEdit = changes;
+    saveStore(store, true);
+    scheduleSync();
+    currentMonday = mondayOf(dates[0]);
+    closePeriod();
+    activateTab("week");
+    refreshViews();
+    document.getElementById("periodUndoMessage").textContent = `Periodo inserito: ${changes.length} giorni aggiornati.`;
+    document.getElementById("periodUndo").hidden = false;
+  });
+  document.getElementById("btnUndoPeriod").addEventListener("click", ()=>{
+    if(!lastPeriodEdit) return;
+    for(const change of lastPeriodEdit){
+      const week = store.weeks[change.key], entry = week?.[change.day];
+      // Conserva eventuali correzioni manuali fatte dopo l'inserimento multiplo.
+      if(!entry || entry[change.field] !== change.value) continue;
+      entry[change.field] = change.previous;
+      const def = dayDefaultEntry(new Date(change.day + "T00:00:00"));
+      if(!change.existed && same(entry, def)) delete week[change.day];
+      if(Object.keys(week).length === 0) delete store.weeks[change.key];
+    }
+    lastPeriodEdit = null;
+    saveStore(store, true);
+    scheduleSync();
+    refreshViews();
+    document.getElementById("periodUndo").hidden = true;
+  });
 
   // ---------- tabs ----------
   const tabWeek = document.getElementById("tabWeek");
@@ -793,8 +1175,8 @@
   const MONTHS_IT_LONG = ["Gennaio","Febbraio","Marzo","Aprile","Maggio","Giugno","Luglio","Agosto","Settembre","Ottobre","Novembre","Dicembre"];
 
   function dayDefaultEntry(date){
-    // Venerdì (5) ha 1h di permesso automatico, gli altri giorni 0/0
-    return { permesso: date.getDay()===5 ? 1 : 0, straordinario: 0 };
+    // Il permesso automatico del venerdì non si applica ai giorni festivi.
+    return { permesso: date.getDay()===5 && !holidayName(date) ? 1 : 0, straordinario: 0 };
   }
 
   function getEntryForDate(date){
@@ -818,11 +1200,11 @@
       dayCount++;
       const entry = getEntryForDate(d);
       const oreLavorate = Math.max(0, CONTRACT_HOURS_PER_DAY - (entry.permesso||0));
-      lavorate += oreLavorate;
-      permesso += (entry.permesso||0);
-      straordinario += (entry.straordinario||0);
+      lavorate += toMinutes(oreLavorate);
+      permesso += toMinutes(entry.permesso);
+      straordinario += toMinutes(entry.straordinario);
     }
-    return { lavorate, permesso, straordinario, hasData: dayCount>0 };
+    return { lavorate:lavorate/60, permesso:permesso/60, straordinario:straordinario/60, hasData: dayCount>0 };
   }
 
   function renderMonth(){
@@ -834,13 +1216,13 @@
 
     const { lavorate, permesso, straordinario, hasData } = getMonthTotals(y, m);
 
-    document.getElementById("mSumLavorate").textContent = `${lavorate}h`;
-    document.getElementById("mSumPermesso").textContent = `${permesso}h`;
-    document.getElementById("mSumStraordinario").textContent = `${straordinario}h`;
+    document.getElementById("mSumLavorate").textContent = formatDuration(lavorate);
+    document.getElementById("mSumPermesso").textContent = formatDuration(permesso);
+    document.getElementById("mSumStraordinario").textContent = formatDuration(straordinario);
     const saldo = straordinario;
     document.getElementById("mSaldoBadge").textContent = saldo > 0
-      ? `Saldo mese: +${saldo}h (straordinario da recuperare)`
-      : `Saldo mese: 0h`;
+      ? `Saldo mese: +${formatDuration(saldo)} (straordinario da recuperare)`
+      : `Saldo mese: 0 h`;
 
     document.getElementById("monthEmptyHint").style.display = hasData ? "none" : "";
   }
@@ -868,10 +1250,16 @@
     return used;
   }
 
-  function renderPermessi(){
+  function renderPermessi(updateControls = true){
     document.getElementById("permYearLabel").textContent = currentPermYear;
-    document.getElementById("allowanceInput").value = store.leaveAllowance[currentPermYear] ?? "";
-    document.getElementById("carryOverInput").value = store.leaveCarryOver[currentPermYear] ?? "";
+    if(updateControls){
+      document.getElementById("allowanceControl").innerHTML = durationControl("allowanceInput", store.leaveAllowance[currentPermYear], "Monte ore annuale", 'data-annual="leaveAllowance"');
+      document.getElementById("carryOverControl").innerHTML = durationControl("carryOverInput", store.leaveCarryOver[currentPermYear], "Ore riportate", 'data-annual="leaveCarryOver"');
+    } else {
+      viewPermessi.querySelectorAll(".duration-control").forEach(control=>{
+        if(!control.contains(document.activeElement)) updateDurationControl(control, store[control.dataset.annual][currentPermYear]);
+      });
+    }
 
     const allowance = parseFloat(store.leaveAllowance[currentPermYear]) || 0;
     const carryOver = parseFloat(store.leaveCarryOver[currentPermYear]) || 0;
@@ -879,31 +1267,35 @@
     const used = getYearUsedPermesso(currentPermYear);
     const remaining = total - used;
 
-    document.getElementById("permTotal").textContent = `${total}h`;
-    document.getElementById("permUsed").textContent = `${used}h`;
-    document.getElementById("remainingVal").textContent = `${remaining}h`;
+    document.getElementById("permTotal").textContent = formatDuration(total);
+    document.getElementById("permUsed").textContent = formatDuration(used);
+    document.getElementById("remainingVal").textContent = formatDuration(remaining);
     document.getElementById("remainingBadge").classList.toggle("over", remaining < 0);
 
     const archived = store.yearArchive[currentPermYear];
     const hint = document.getElementById("yearClosedHint");
     if(archived){
       hint.style.display = "";
-      hint.textContent = `Anno chiuso il ${new Date(archived.closedAt).toLocaleDateString("it-IT")} — snapshot: ${archived.remaining}h residue archiviate. Puoi comunque continuare a modificare i dati.`;
+      hint.textContent = `Anno chiuso il ${new Date(archived.closedAt).toLocaleDateString("it-IT")} — snapshot: ${formatDuration(archived.remaining)} residue archiviate. Puoi comunque continuare a modificare i dati.`;
     } else {
       hint.style.display = "none";
     }
   }
 
-  document.getElementById("allowanceInput").addEventListener("input", (e)=>{
-    store.leaveAllowance[currentPermYear] = parseFloat(e.target.value) || 0;
-    saveStore(store);
-    renderPermessi();
-  });
-  document.getElementById("carryOverInput").addEventListener("input", (e)=>{
-    store.leaveCarryOver[currentPermYear] = parseFloat(e.target.value) || 0;
-    saveStore(store);
-    renderPermessi();
-  });
+  function onAllowanceChange(e){
+    const control = e.target.closest(".duration-control[data-annual]");
+    if(!control || (e.type === "input" && e.target.tagName === "SELECT")) return;
+    const value = readDuration(control, e.type === "change");
+    if(value === null) return;
+    if(e.type === "change") updateDurationControl(control, value);
+    if(store[control.dataset.annual][currentPermYear] === value) return;
+    store[control.dataset.annual][currentPermYear] = value;
+    saveStore(store, true);
+    renderPermessi(false);
+    scheduleSync();
+  }
+  viewPermessi.addEventListener("input", onAllowanceChange);
+  viewPermessi.addEventListener("change", onAllowanceChange);
   document.getElementById("prevPermYear").addEventListener("click", ()=>{
     currentPermYear -= 1;
     renderPermessi();
@@ -922,8 +1314,8 @@
 
     const ok = confirm(
       `Chiudere l'anno ${y}?\n\n` +
-      `Totale disponibile: ${allowance+carryOver}h\nUsate: ${used}h\nResidue: ${remaining}h\n\n` +
-      `Verrà salvato uno snapshot di archivio e le ${remaining}h residue verranno proposte come "riportate" per il ${y+1} ` +
+      `Totale disponibile: ${formatDuration(allowance+carryOver)}\nUsate: ${formatDuration(used)}\nResidue: ${formatDuration(remaining)}\n\n` +
+      `Verrà salvato uno snapshot di archivio e le ${formatDuration(Math.max(0, remaining))} residue verranno proposte come "riportate" per il ${y+1} ` +
       `(controlla il tuo contratto: non tutte le aziende permettono di riportare permessi/ROL da un anno all'altro — potrai modificare o azzerare il valore prima di confermare).`
     );
     if(!ok) return;
@@ -932,7 +1324,8 @@
     if(store.leaveCarryOver[y+1] === undefined){
       store.leaveCarryOver[y+1] = Math.max(0, remaining);
     }
-    saveStore(store);
+    saveStore(store, true);
+    scheduleSync();
 
     exportAnnualPdf(y); // salva il PDF dell'anno appena chiuso come promemoria d'archivio
 
@@ -942,9 +1335,13 @@
   document.getElementById("btnCloseYear").addEventListener("click", closeYear);
 
   function exportAnnualPdf(yearParam){
+    if(!window.jspdf){
+      alert("Esportazione PDF non disponibile: riapri l'app e riprova. Puoi comunque scaricare il backup dei dati dalle impostazioni.");
+      return;
+    }
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit:"pt", format:"a4" });
-    const y = yearParam !== undefined ? yearParam : currentPermYear;
+    const y = Number.isInteger(yearParam) ? yearParam : currentPermYear;
     const now = new Date();
     const lastMonthIdx = (y === now.getFullYear()) ? now.getMonth() : 11;
 
@@ -975,11 +1372,11 @@
     cursorY += 18;
     doc.setFont("helvetica","normal");
     doc.setFontSize(11);
-    doc.text(`Monte ore annuale:  ${allowance}h`, 40, cursorY); cursorY += 16;
-    doc.text(`Riportate dall'anno precedente:  ${carryOver}h`, 40, cursorY); cursorY += 16;
-    doc.text(`Ore permesso usate (YTD):  ${usedYear}h`, 40, cursorY); cursorY += 16;
+    doc.text(`Monte ore annuale:  ${formatDuration(allowance)}`, 40, cursorY); cursorY += 16;
+    doc.text(`Riportate dall'anno precedente:  ${formatDuration(carryOver)}`, 40, cursorY); cursorY += 16;
+    doc.text(`Ore permesso usate (YTD):  ${formatDuration(usedYear)}`, 40, cursorY); cursorY += 16;
     doc.setFont("helvetica","bold");
-    doc.text(`Ore residue:  ${remaining}h`, 40, cursorY);
+    doc.text(`Ore residue:  ${formatDuration(remaining)}`, 40, cursorY);
     cursorY += 30;
 
     doc.setDrawColor(220,220,220);
@@ -995,7 +1392,7 @@
     doc.setFontSize(10.5);
     doc.setTextColor(120,120,120);
     doc.text("Mese", colX.mese, cursorY);
-    doc.text("Ore lavorate", colX.lav, cursorY);
+    doc.text("Ore ordinarie", colX.lav, cursorY);
     doc.text("Ore permesso", colX.perm, cursorY);
     doc.text("Ore straordinario", colX.stra, cursorY);
     cursorY += 8;
@@ -1010,9 +1407,9 @@
       const t = getMonthTotals(y, m);
       totLav += t.lavorate; totPerm += t.permesso; totStra += t.straordinario;
       doc.text(MONTHS_IT_LONG[m], colX.mese, cursorY);
-      doc.text(`${t.lavorate}h`, colX.lav, cursorY);
-      doc.text(`${t.permesso}h`, colX.perm, cursorY);
-      doc.text(`${t.straordinario}h`, colX.stra, cursorY);
+      doc.text(formatDuration(t.lavorate), colX.lav, cursorY);
+      doc.text(formatDuration(t.permesso), colX.perm, cursorY);
+      doc.text(formatDuration(t.straordinario), colX.stra, cursorY);
       cursorY += 18;
       if(cursorY > 760){ doc.addPage(); cursorY = 50; }
     }
@@ -1023,14 +1420,14 @@
     cursorY += 16;
     doc.setFont("helvetica","bold");
     doc.text("Totale", colX.mese, cursorY);
-    doc.text(`${totLav}h`, colX.lav, cursorY);
-    doc.text(`${totPerm}h`, colX.perm, cursorY);
-    doc.text(`${totStra}h`, colX.stra, cursorY);
+    doc.text(formatDuration(totLav), colX.lav, cursorY);
+    doc.text(formatDuration(totPerm), colX.perm, cursorY);
+    doc.text(formatDuration(totStra), colX.stra, cursorY);
 
     doc.save(`timbro-riepilogo-${y}.pdf`);
   }
 
-  document.getElementById("btnExportPdf").addEventListener("click", exportAnnualPdf);
+  document.getElementById("btnExportPdf").addEventListener("click", ()=>exportAnnualPdf());
 
   // ---------- nav ----------
   document.getElementById("prevWeek").addEventListener("click", ()=>{
@@ -1078,112 +1475,224 @@
     return decodeURIComponent(escape(atob(b64)));
   }
 
-  async function pushToGitHub(){
-    const s = readSettingsForm();
-    store.settings = s;
-    saveStore(store);
-    const statusEl = document.getElementById("syncStatus");
-    if(!s.repo || !s.token){
-      statusEl.textContent = "Compila repository e token.";
-      statusEl.className = "sync-status err";
-      return;
+  const DATA_FIELDS = ["weeks", "turnoSchedule", "leaveAllowance", "leaveCarryOver", "yearArchive", "calendar"];
+  const isObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
+  const clone = value => JSON.parse(JSON.stringify(value));
+  function getSyncData(){
+    return clone(Object.fromEntries(DATA_FIELDS.map(key=>[key, store[key]])));
+  }
+  function emptyData(){ return {weeks:{}, turnoSchedule:[], leaveAllowance:{}, leaveCarryOver:{}, yearArchive:{}, calendar:defaultCalendar()}; }
+  function stable(value){
+    if(Array.isArray(value)) return value.map(stable);
+    if(isObject(value)) return Object.fromEntries(Object.keys(value).sort().map(key=>[key, stable(value[key])]));
+    return value;
+  }
+  const same = (a,b) => JSON.stringify(stable(a)) === JSON.stringify(stable(b));
+
+  // Unione a tre vie: preserva modifiche indipendenti e segnala i conflitti
+  // sullo stesso campo prima di scrivere. La base non contiene credenziali.
+  function mergeData(base, local, remote, preferLocal = false){
+    if(same(local, base)) return remote;
+    if(same(remote, base) || same(local, remote)) return local;
+    if(isObject(local) && isObject(remote) && (base === undefined || isObject(base))){
+      const keys = new Set([...Object.keys(base || {}), ...Object.keys(local), ...Object.keys(remote)]);
+      return Object.fromEntries([...keys].map(key=>[key, mergeData(base?.[key], local[key], remote[key], preferLocal)]).filter(([,v])=>v !== undefined));
     }
-    statusEl.textContent = "Sincronizzazione in corso…";
-    statusEl.className = "sync-status";
-    try{
-      const apiUrl = `https://api.github.com/repos/${s.repo}/contents/${s.path}`;
-      let sha = null;
-      const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(s.branch)}`, {
-        headers: { "Authorization": `Bearer ${s.token}`, "Accept":"application/vnd.github+json" }
-      });
-      if(getRes.status === 200){
-        const getJson = await getRes.json();
-        sha = getJson.sha;
-      } else if(getRes.status !== 404){
-        throw new Error(`Lettura fallita (${getRes.status})`);
+    if(preferLocal) return local;
+    const error = new Error("Conflitto: lo stesso dato è stato modificato su due dispositivi. I dati locali sono conservati. Apri le impostazioni per scegliere quali mantenere.");
+    error.code = "SYNC_CONFLICT";
+    throw error;
+  }
+  function validateRemote(remote){
+    if(!isObject(remote) || !isObject(remote.weeks)) throw new Error("Formato dei dati remoti non valido.");
+    const hours = value => typeof value === "number" && Number.isFinite(value) && value >= 0 && Number.isSafeInteger(toMinutes(value));
+    const dateKey = key => /^\d{4}-\d{2}-\d{2}$/.test(key) && Number.isFinite(Date.parse(key));
+    for(const [weekKey, week] of Object.entries(remote.weeks)){
+      if(!dateKey(weekKey) || !isObject(week)) throw new Error("Settimana remota non valida.");
+      for(const [dayKey, entry] of Object.entries(week)){
+        if(!dateKey(dayKey) || !isObject(entry) || !hours(entry.permesso) || !hours(entry.straordinario)) throw new Error("Durata remota non valida.");
       }
-      const body = {
-        message: `Aggiorna Timbrò ${new Date().toISOString()}`,
-        content: utf8ToB64(JSON.stringify({ weeks: store.weeks, turnoSchedule: store.turnoSchedule }, null, 2)),
-        branch: s.branch,
-      };
-      if(sha) body.sha = sha;
-      const putRes = await fetch(apiUrl, {
-        method:"PUT",
-        headers:{ "Authorization": `Bearer ${s.token}`, "Accept":"application/vnd.github+json", "Content-Type":"application/json" },
-        body: JSON.stringify(body)
+    }
+    if(remote.turnoSchedule !== undefined && (!Array.isArray(remote.turnoSchedule) || remote.turnoSchedule.some(s=>!isObject(s) || !dateKey(s.from) || !["07:00","09:00"].includes(s.entrata)))) throw new Error("Turni remoti non validi.");
+    for(const key of ["leaveAllowance", "leaveCarryOver"]){
+      if(remote[key] !== undefined && (!isObject(remote[key]) || Object.entries(remote[key]).some(([y,v])=>!/^\d{4}$/.test(y) || !hours(v)))) throw new Error("Monte ore remoto non valido.");
+    }
+    if(remote.yearArchive !== undefined && (!isObject(remote.yearArchive) || Object.entries(remote.yearArchive).some(([y,v])=>!/^\d{4}$/.test(y) || !isObject(v) || !["allowance","carryOver","used","remaining"].every(k=>typeof v[k] === "number" && Number.isFinite(v[k])) || !Number.isFinite(Date.parse(v.closedAt))))) throw new Error("Archivio remoto non valido.");
+    if(remote.calendar !== undefined && (!isObject(remote.calendar) || (remote.calendar.patronDate !== "" && !validPatronDate(remote.calendar.patronDate)))) throw new Error("Calendario remoto non valido.");
+    // I vecchi file non avevano monte ore/riporti/archivio: mantieni quelli locali.
+    return Object.fromEntries(DATA_FIELDS.map(key=>[key, remote[key] ?? (key === "turnoSchedule" ? [] : store[key])]));
+  }
+  function applyData(data){
+    DATA_FIELDS.forEach(key=>{ store[key] = clone(data[key]); });
+    store.turnoSchedule.sort((a,b)=>a.from.localeCompare(b.from));
+  }
+  function setSyncStatus(message, kind = ""){
+    if(storageError){
+      message += " Salvataggio sul dispositivo non riuscito: scarica subito un backup dalle impostazioni.";
+      kind = "err";
+    }
+    for(const id of ["syncStatus", "appSyncStatus"]){
+      const el = document.getElementById(id);
+      el.textContent = message;
+      el.className = (id === "syncStatus" ? "sync-status" : "app-sync-status") + (kind ? " " + kind : "");
+    }
+    updateStickyOffset();
+  }
+  function refreshViews(){
+    if(daysEl.contains(document.activeElement)){
+      daysEl.querySelectorAll(".duration-control").forEach(control=>{
+        if(!control.contains(document.activeElement)){
+          const entry = getEntryForDate(new Date(control.dataset.day + "T00:00:00"));
+          updateDurationControl(control, entry[control.dataset.field]);
+        }
       });
-      if(!putRes.ok) throw new Error(`Scrittura fallita (${putRes.status})`);
-      statusEl.textContent = "Sincronizzato ✓ " + new Date().toLocaleTimeString("it-IT");
-      statusEl.className = "sync-status ok";
-    }catch(err){
-      statusEl.textContent = "Errore: " + err.message;
-      statusEl.className = "sync-status err";
+      updateWeekResults();
+    } else render();
+    renderMonth();
+    renderPermessi(!viewPermessi.contains(document.activeElement));
+    if(periodModal.classList.contains("open")){
+      if(!document.getElementById("calendarOptions").contains(document.activeElement)) refreshPatronControls();
+      renderPeriodPreview(true);
     }
   }
 
-  async function pullFromGitHub(){
-    const s = readSettingsForm();
-    store.settings = s;
-    saveStore(store);
-    const statusEl = document.getElementById("syncStatus");
-    if(!s.repo || !s.token){
-      statusEl.textContent = "Compila repository e token.";
-      statusEl.className = "sync-status err";
+  let syncTimer = null, syncInFlight = false, pendingConflict = null;
+  function showConflicts(base, local, remote, path = []){
+    if(same(local, base) || same(remote, base) || same(local, remote)) return;
+    if(isObject(local) && isObject(remote) && (base === undefined || isObject(base))){
+      for(const key of new Set([...Object.keys(local), ...Object.keys(remote)])) showConflicts(base?.[key], local[key], remote[key], [...path, key]);
       return;
     }
-    statusEl.textContent = "Caricamento da GitHub…";
-    statusEl.className = "sync-status";
+    const names = {weeks:"Giorni", turnoSchedule:"Turni", leaveAllowance:"Monte ore", leaveCarryOver:"Riporti", yearArchive:"Archivio", permesso:"Permesso", straordinario:"Straordinario", calendar:"Calendario", patronDate:"Festa patronale"};
+    const describe = value => typeof value === "number" ? formatDuration(value) : value === undefined ? "non presente" : JSON.stringify(value);
+    const p = document.createElement("p");
+    p.textContent = `${path.map(k=>names[k] || k).join(" · ")}\nDispositivo: ${describe(local)}\nGitHub: ${describe(remote)}`;
+    document.getElementById("conflictList").appendChild(p);
+  }
+  async function fetchGitHub(url, options){
+    const controller = new AbortController();
+    const timer = setTimeout(()=>controller.abort(), 20000);
+    try{ return await fetch(url, {...options, signal:controller.signal}); }
+    finally{ clearTimeout(timer); }
+  }
+  async function syncWithGitHub(push){
+    if(syncInFlight){ if(push) scheduleSync(); return; }
+    const s = store.settings;
+    if(!s.repo || !s.token){ setSyncStatus("Compila repository e token.", "err"); return; }
+    clearTimeout(syncTimer); syncTimer = null;
+    const target = JSON.stringify([s.repo, s.path || "data/ore.json", s.branch || "main"]);
+    if(store.syncTarget !== target){ store.syncBase = null; store.syncTarget = target; }
+    syncInFlight = true;
+    document.getElementById("btnPush").disabled = document.getElementById("btnPull").disabled = true;
+    setSyncStatus(push ? "Sincronizzazione in corso…" : "Caricamento da GitHub…");
+    let success = false, conflictContext = null;
     try{
-      const apiUrl = `https://api.github.com/repos/${s.repo}/contents/${s.path}`;
-      const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(s.branch)}`, {
-        headers: { "Authorization": `Bearer ${s.token}`, "Accept":"application/vnd.github+json" }
-      });
-      if(getRes.status === 404){
-        statusEl.textContent = "Nessun file remoto trovato ancora.";
-        statusEl.className = "sync-status err";
+      const apiUrl = `https://api.github.com/repos/${s.repo}/contents/${(s.path || "data/ore.json").split("/").map(encodeURIComponent).join("/")}`;
+      const headers = {"Authorization":`Bearer ${s.token}`, "Accept":"application/vnd.github+json"};
+      const getRes = await fetchGitHub(`${apiUrl}?ref=${encodeURIComponent(s.branch || "main")}`, {headers, cache:"no-store"});
+      if(!getRes.ok && getRes.status !== 404) throw new Error(`Lettura fallita (${getRes.status})`);
+      const file = getRes.ok ? await getRes.json() : null;
+      if(!file && !push){
+        setSyncStatus("Nessun file remoto trovato. I dati del dispositivo sono conservati; usa Sincronizza ora per creare il file.", "err");
         return;
       }
-      if(!getRes.ok) throw new Error(`Lettura fallita (${getRes.status})`);
-      const getJson = await getRes.json();
-      const remote = JSON.parse(b64ToUtf8(getJson.content));
-      store.weeks = remote.weeks || {};
-      store.turnoSchedule = remote.turnoSchedule || [];
+      const remote = file ? validateRemote(JSON.parse(b64ToUtf8(file.content))) : emptyData();
+      const local = getSyncData();
+      const base = store.syncBase || emptyData();
+      conflictContext = {base:clone(base), remote:clone(remote), target};
+      const merged = file ? mergeData(base, local, remote) : local;
+      if(push && (!file || !same(merged, remote))){
+        const body = {
+          message:`Aggiorna Timbrò ${new Date().toISOString()}`,
+          content:utf8ToB64(JSON.stringify(merged, null, 2)), branch:s.branch || "main"
+        };
+        if(file) body.sha = file.sha;
+        const putRes = await fetchGitHub(apiUrl, {method:"PUT", headers:{...headers, "Content-Type":"application/json"}, body:JSON.stringify(body)});
+        if(!putRes.ok) throw new Error(putRes.status === 409
+          ? "Dati aggiornati da un altro dispositivo durante il salvataggio. Le modifiche locali sono conservate; riprova la sincronizzazione."
+          : `Scrittura fallita (${putRes.status})`);
+      }
+      // Anche le modifiche inserite durante la richiesta restano da inviare.
+      const current = mergeData(local, getSyncData(), merged, true);
+      applyData(current);
+      store.syncBase = clone(push ? merged : remote);
+      store.syncPending = !same(current, store.syncBase);
+      pendingConflict = null;
+      document.getElementById("syncConflict").hidden = true;
       saveStore(store);
-      render();
-      statusEl.textContent = "Caricato ✓ " + new Date().toLocaleTimeString("it-IT");
-      statusEl.className = "sync-status ok";
+      refreshViews();
+      setSyncStatus(store.syncPending ? "Modifiche salvate sul dispositivo, in attesa di sincronizzazione."
+        : "Sincronizzato ✓ " + new Date().toLocaleTimeString("it-IT"), "ok");
+      success = true;
     }catch(err){
-      statusEl.textContent = "Errore: " + err.message;
-      statusEl.className = "sync-status err";
+      if(err.code === "SYNC_CONFLICT" && conflictContext){
+        pendingConflict = conflictContext;
+        document.getElementById("conflictList").replaceChildren();
+        showConflicts(pendingConflict.base, getSyncData(), pendingConflict.remote);
+        document.getElementById("syncConflict").hidden = false;
+      } else {
+        pendingConflict = null;
+        document.getElementById("syncConflict").hidden = true;
+      }
+      setSyncStatus("Errore: " + (err.name === "AbortError" ? "Connessione troppo lenta. Le modifiche locali sono conservate; riprova la sincronizzazione." : err.message), "err");
+    }finally{
+      syncInFlight = false;
+      document.getElementById("btnPush").disabled = document.getElementById("btnPull").disabled = false;
+      if(success && store.syncPending) scheduleSync();
     }
   }
-
-  document.getElementById("btnPush").addEventListener("click", pushToGitHub);
-  document.getElementById("btnPull").addEventListener("click", pullFromGitHub);
-
-  let syncTimer = null;
-  function scheduleSync(){
-    if(!store.settings || !store.settings.token || !store.settings.repo) return;
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(()=>{ pushToGitHub(); }, 800);
+  function configureAndSync(push){
+    if(syncInFlight) return;
+    store.settings = readSettingsForm();
+    saveStore(store, push);
+    return syncWithGitHub(push);
   }
-
-  // Auto-pull: quando l'app viene aperta o torna in primo piano (es. si passa
-  // da un altro dispositivo/tab a questo), scarica automaticamente gli ultimi
-  // dati da GitHub, così le modifiche fatte altrove sono subito visibili.
-  // Salta il pull se c'è una modifica locale non ancora inviata (syncTimer
-  // attivo), per non perdere lavoro in corso.
+  document.getElementById("btnPush").addEventListener("click", ()=>configureAndSync(true));
+  document.getElementById("btnPull").addEventListener("click", ()=>configureAndSync(false));
+  function downloadBackup(){
+    const url = URL.createObjectURL(new Blob([JSON.stringify(getSyncData(), null, 2)], {type:"application/json"}));
+    const a = document.createElement("a");
+    a.href = url; a.download = `timbro-backup-${isoDate(new Date())}.json`; a.click();
+    setTimeout(()=>URL.revokeObjectURL(url), 1000);
+  }
+  document.getElementById("btnBackup").addEventListener("click", downloadBackup);
+  function resolveConflict(keepLocal){
+    if(!pendingConflict || syncInFlight) return;
+    const s = readSettingsForm();
+    if(JSON.stringify([s.repo, s.path, s.branch]) !== pendingConflict.target){
+      setSyncStatus("La destinazione è cambiata. Avvia la sincronizzazione prima di risolvere il conflitto.", "err");
+      return;
+    }
+    const {base, remote} = pendingConflict, local = getSyncData();
+    const resolved = keepLocal ? mergeData(base, local, remote, true) : mergeData(base, remote, local, true);
+    downloadBackup();
+    applyData(resolved);
+    store.syncBase = clone(remote);
+    store.syncPending = !same(resolved, remote);
+    saveStore(store);
+    pendingConflict = null;
+    document.getElementById("syncConflict").hidden = true;
+    refreshViews();
+    syncWithGitHub(Boolean(store.syncPending));
+  }
+  document.getElementById("btnKeepLocal").addEventListener("click", ()=>resolveConflict(true));
+  document.getElementById("btnKeepRemote").addEventListener("click", ()=>resolveConflict(false));
+  function scheduleSync(){
+    if(!store.settings.token || !store.settings.repo) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(()=>{ syncTimer = null; syncWithGitHub(true); }, 800);
+  }
   function autoPullIfConfigured(){
-    if(!store.settings || !store.settings.token || !store.settings.repo) return;
-    if(syncTimer) return;
-    pullFromGitHub();
+    if(!store.settings.token || !store.settings.repo || syncInFlight || syncTimer) return;
+    if(document.activeElement?.matches("input, select")) return;
+    syncWithGitHub(Boolean(store.syncPending));
   }
   document.addEventListener("visibilitychange", () => {
     if(document.visibilityState === "visible") autoPullIfConfigured();
   });
   window.addEventListener("focus", autoPullIfConfigured);
   window.addEventListener("pageshow", autoPullIfConfigured);
+  window.addEventListener("online", autoPullIfConfigured);
 
   render();
   autoPullIfConfigured();

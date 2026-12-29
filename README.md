@@ -6,6 +6,52 @@ PWA per la gestione di ore lavorate, permessi e straordinari, con:
 - Riepilogo mensile e annuale, export PDF
 - Sincronizzazione multi-dispositivo tramite GitHub (stesso meccanismo usato nelle altre app: Contents API + Personal Access Token)
 - Installabile come app (PWA) su telefono/desktop, funziona offline grazie al service worker
+- Inserimento di un periodo intero, con esclusione di weekend e festività, anteprima delle date e annullamento
+- Durate leggibili in ore e minuti: `30min`, `1h30`, `1:30`, `1,5` e `1.5` sono accettati nei campi
+
+## Inserire ore e periodi
+
+Per una singola giornata scrivi, per esempio, `30min` o `1h30`. Sono accettate
+anche le ore decimali con virgola o punto. Il campo e i riepiloghi mostrano poi
+`30 min` o `1 h 30 min`. Nel JSON rimangono ore numeriche, compatibili con i dati
+già esistenti: `1.5` significa un'ora e mezza. I totali vengono sommati in minuti
+interi, evitando artefatti decimali nella visualizzazione.
+
+Per più giornate usa **Segna un periodo**: scegli le date iniziale e finale,
+la voce da modificare e una durata comune (per esempio giornata intera, 8 ore).
+Sabato e domenica sono esclusi. Le festività nazionali italiane e il patrono
+sono deselezionati automaticamente; l'anteprima mostra il nome di ogni festa.
+Puoi reincludere un festivo oppure togliere altri giorni cambiando le spunte.
+La durata **sostituisce** la voce scelta, senza sommarla al valore precedente;
+gli straordinari restano invariati se modifichi i permessi, e viceversa.
+**Annulla inserimento del periodo** ripristina i valori precedenti, conservando
+eventuali successive correzioni manuali. L'annullamento è disponibile fino a
+un nuovo inserimento multiplo o alla chiusura/ricaricamento della pagina.
+
+L'app conserva la regola precedente: 8 ore ordinarie dal lunedì al venerdì,
+con 1 ora di permesso automatico il venerdì, esclusi i venerdì festivi.
+Le ore ordinarie sono `8 − permesso`,
+gli straordinari sono mostrati separatamente. La settimana comprende tutti i suoi
+cinque giorni; mese e anno conteggiano soltanto i giorni fino a oggi. Ferie e
+permessi scalano dallo stesso monte ore annuale, con un unico saldo residuo.
+
+## Festività e patrono
+
+Il calendario è incluso nell'app e funziona offline. Riconosce Capodanno,
+Epifania, Pasqua e Pasquetta, 25 aprile, 1° maggio, 2 giugno, Ferragosto,
+Ognissanti, Immacolata, Natale e Santo Stefano. Include anche San Francesco
+d'Assisi il 4 ottobre a partire dal 2026. Non sposta al lunedì una festa che
+cade nel weekend; il Venerdì Santo e la vigilia di Natale restano giorni normali.
+
+Il patrono è già impostato su **Genova: San Giovanni Battista, 24 giugno**.
+In **Segna un periodo → Calendario e festa patronale** puoi cambiare giorno e mese
+o rimuovere questa esclusione. La scelta vale ogni anno e viene sincronizzata
+con gli altri dispositivi insieme ai dati, senza includere le credenziali.
+
+Una giornata esclusa dall'inserimento multiplo mantiene gli eventuali dati già
+registrati. La soppressione del permesso automatico nei venerdì festivi riguarda
+solo il valore predefinito: le ore già salvate non vengono cancellate o riscritte.
+Ogni giornata rimane modificabile singolarmente dopo l'inserimento del periodo.
 
 ## File del repository
 
@@ -13,6 +59,8 @@ PWA per la gestione di ore lavorate, permessi e straordinari, con:
 index.html                  → l'app (tutto in un unico file: HTML+CSS+JS)
 manifest.json                → manifest PWA (nome, icone, colori)
 sw.js                        → service worker (cache offline, versionata)
+vendor/jspdf.umd.min.js      → libreria PDF inclusa anche nella cache offline
+vendor/jspdf.LICENSE         → licenza della libreria PDF
 icons/icon-192.png
 icons/icon-512.png
 icons/icon-512-maskable.png  → icone dell'app
@@ -29,15 +77,24 @@ di GitHub.
    GitHub Pages gratuito serve pubblico, a meno di avere un piano
    Pro/Team/Enterprise che supporta Pages su repo privati).
 2. Carica in root i file elencati sopra (`index.html`, `manifest.json`,
-   `sw.js`, cartella `icons/`).
+   `sw.js`, cartelle `icons/` e `vendor/`, workflow `.github/workflows/pages.yml`).
+
+Il repository dei **dati** può essere separato e privato: configurane il nome
+nelle impostazioni dell'app e autorizza il token a quel repository. Un file
+`data/ore.json` dentro un repository pubblico è leggibile da chiunque, anche se
+il token resta privato. Non inserire mai il token nel file dati.
 
 ## 2. Attivare GitHub Pages
 
 1. Nel repository, vai su **Settings → Pages**.
-2. In "Build and deployment" scegli **Deploy from a branch**.
-3. Branch: `main`, cartella: `/ (root)`.
-4. Salva. Dopo qualche minuto l'app sarà raggiungibile su:
+2. In "Build and deployment" scegli **GitHub Actions** per usare il workflow incluso.
+3. Esegui il workflow oppure pubblica una modifica dell'app su `main`.
+4. Dopo qualche minuto l'app sarà raggiungibile su:
    `https://<tuo-utente>.github.io/<nome-repo>/`
+
+Il workflow pubblica soltanto l'app, le icone e la libreria PDF. I file dati,
+i test e i file di sviluppo non vengono copiati nel sito. Le sole modifiche a
+`data/**` non avviano un nuovo deploy dell'app.
 
 ## 3. Creare il token per la sincronizzazione
 
@@ -77,6 +134,20 @@ scarica in automatico l'ultima versione. Non serve premere manualmente
 "Carica da GitHub", a meno che tu voglia forzare un aggiornamento immediato
 senza cambiare app/finestra.
 
+La sincronizzazione include giornate, turni, monte ore annuale, riporti, archivio
+e impostazione del patrono.
+Le credenziali rimangono nel browser: non vengono inviate nel file dati né nel
+backup. Le modifiche locali in attesa di invio sopravvivono al ricaricamento;
+gli invii vengono eseguiti in sequenza. Modifiche indipendenti fatte da dispositivi
+diversi vengono unite. Se cambia lo stesso campo, l'app conserva entrambe le
+versioni e propone nelle impostazioni quali valori mantenere, scaricando prima
+un backup locale. Anche durante una sincronizzazione lenta le nuove modifiche
+restano salvate e vengono inviate successivamente.
+
+**Scarica backup dati**, nelle impostazioni, esporta un JSON completo senza
+token. Conservalo prima di cambiare repository dei dati. Il backup è un file dati,
+non comprende le credenziali di accesso; l'app non include un comando di importazione.
+
 ## 5. Sincronizzare più dispositivi
 
 Su ogni dispositivo:
@@ -94,5 +165,26 @@ volta che l'app è aperta e connessa.
 
 Quando `index.html` (o qualsiasi asset) viene modificato, ricordati di
 incrementare `CACHE_NAME` in `sw.js` (es. `timbro-cache-v1` →
-`timbro-cache-v2`), altrimenti chi ha già installato l'app resterà sulla
-versione vecchia in cache fino a una pulizia manuale.
+`timbro-cache-v2`) per rinnovare anche gli asset nella cache offline.
+L'HTML usa comunque la rete prima della cache quando la rete è disponibile.
+
+## Verifiche di sviluppo
+
+L'app resta statica: non serve Node per pubblicarla o usarla. Per i test:
+
+```sh
+npm ci
+npx playwright install chromium
+npm test
+```
+
+Se Chromium è già installato, imposta `CHROMIUM_EXECUTABLE` al suo percorso;
+su Linux viene rilevato automaticamente `/usr/bin/chromium`. I test avviano un
+server locale temporaneo, usano dati sintetici e simulano GitHub senza accedere
+ai dati reali. Coprono durate, periodi, saldi, sincronizzazione, conflitti, PDF,
+cache offline e dimensioni dello schermo da 320 a 768 pixel.
+
+La libreria PDF inclusa è jsPDF 4.2.1 (MIT). Dopo un aggiornamento della
+dipendenza esegui `npm run vendor:pdf` e incrementa la versione della cache.
+Il [resoconto tecnico](docs/controllo-tecnico.md) riporta i problemi rilevati
+e le regole di conteggio da verificare separatamente.
