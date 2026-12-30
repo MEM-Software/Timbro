@@ -1,6 +1,6 @@
 // Timbrò — Service Worker
 // Incrementare CACHE_NAME a ogni deploy per rinnovare anche gli asset offline.
-const CACHE_NAME = "timbro-cache-v5";
+const CACHE_NAME = "timbro-cache-v6";
 
 const ASSETS = [
   "./",

@@ -137,7 +137,8 @@
     font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:26px;color:var(--permesso);
   }
   .remaining-badge .small{font-size:11.5px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px;margin-top:2px;}
-  .remaining-badge.over .big{color:#e2665a;}
+  .remaining-badge .days{font-size:14px;line-height:1.5;color:var(--text);margin-top:10px;}
+  .remaining-badge.over .big,.remaining-badge.over .days{color:#e2665a;}
 
   .export-btn{
     width:100%;margin-top:16px;padding:12px;border-radius:10px;
@@ -546,6 +547,8 @@
       <div class="remaining-badge" id="remainingBadge">
         <div class="big" id="remainingVal">0h</div>
         <div class="small">ore residue</div>
+        <div class="days" id="remainingDays">Equivalenti a 0 giorni</div>
+        <div class="small" id="remainingDayBasis">giornate da 8 ore</div>
       </div>
       <p class="month-empty" id="yearClosedHint" style="display:none;"></p>
       <button class="export-btn" id="btnExportPdf">Esporta PDF riepilogo annuale (YTD)</button>
@@ -737,6 +740,14 @@
     const sign = total < 0 ? "-" : "";
     const abs = Math.abs(total), h = Math.floor(abs / 60), m = abs % 60;
     return sign + (m ? (h ? `${h} h ${m} min` : `${m} min`) : `${h} h`);
+  }
+  function formatWorkdayBalance(hours){
+    const minutes = toMinutes(hours), absolute = Math.abs(minutes);
+    const minutesPerDay = CONTRACT_HOURS_PER_DAY * 60;
+    const days = Math.floor(absolute / minutesPerDay), remainder = absolute % minutesPerDay;
+    const duration = `${days} ${days === 1 ? "giorno" : "giorni"}`
+      + (remainder ? ` e ${formatDuration(remainder / 60)}` : "");
+    return (minutes < 0 ? "Superamento di " : "Equivalenti a ") + duration;
   }
   function durationControl(id, value, label, attributes = ""){
     return `<div class="box duration-control" ${attributes}>
@@ -1270,6 +1281,8 @@
     document.getElementById("permTotal").textContent = formatDuration(total);
     document.getElementById("permUsed").textContent = formatDuration(used);
     document.getElementById("remainingVal").textContent = formatDuration(remaining);
+    document.getElementById("remainingDays").textContent = formatWorkdayBalance(remaining);
+    document.getElementById("remainingDayBasis").textContent = `giornate da ${CONTRACT_HOURS_PER_DAY} ore`;
     document.getElementById("remainingBadge").classList.toggle("over", remaining < 0);
 
     const archived = store.yearArchive[currentPermYear];
@@ -1377,6 +1390,9 @@
     doc.text(`Ore permesso usate (YTD):  ${formatDuration(usedYear)}`, 40, cursorY); cursorY += 16;
     doc.setFont("helvetica","bold");
     doc.text(`Ore residue:  ${formatDuration(remaining)}`, 40, cursorY);
+    cursorY += 16;
+    doc.setFont("helvetica","normal");
+    doc.text(`${formatWorkdayBalance(remaining)} (${CONTRACT_HOURS_PER_DAY} ore/giorno)`, 40, cursorY);
     cursorY += 30;
 
     doc.setDrawColor(220,220,220);

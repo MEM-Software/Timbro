@@ -566,11 +566,11 @@ test('service worker activation preserves caches belonging to other apps', async
   let claim = false, task;
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'), {
     self: { addEventListener: (name, fn) => { handlers[name] = fn; }, clients: { claim: async () => { claim = true; } } },
-    caches: { keys: async () => ['other-app-cache', 'timbro-cache-v4', 'timbro-cache-v5'], delete: async key => { deleted.push(key); } }
+    caches: { keys: async () => ['other-app-cache', 'timbro-cache-v5', 'timbro-cache-v6'], delete: async key => { deleted.push(key); } }
   });
   handlers.activate({ waitUntil: promise => { task = promise; } });
   await task;
-  assert.deepEqual(deleted, ['timbro-cache-v4']);
+  assert.deepEqual(deleted, ['timbro-cache-v5']);
   assert.equal(claim, true);
 });
 
